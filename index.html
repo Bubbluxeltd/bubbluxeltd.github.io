@@ -509,7 +509,6 @@
           </div>
         </div>
 
-        <!-- Invisible Range Input for Smooth Mouse + Touch Control -->
         <input id="ba-slider" type="range" min="5" max="95" value="55" aria-label="Before and after comparison slider"
           class="absolute inset-0 w-full h-full opacity-0 cursor-ew-resize z-40" />
       </div>
@@ -816,7 +815,7 @@
           <div class="w-16 h-16 mx-auto rounded-full bg-gradient-to-tr from-cyan-400 to-indigo-500 flex items-center justify-center text-2xl animate-pulse">🎬</div>
           <p class="font-display font-bold text-white text-lg" id="fallback-segment-name">Bubbluxe Video Ready</p>
           <p class="text-xs text-slate-300 max-w-md mx-auto">
-            To play your real video here, download a free clip (or record your team in action) and save it in your <strong>bubbluxe-website</strong> folder as <code id="expected-video-filename" class="px-2 py-0.5 bg-white/10 rounded text-cyan-300">fumigation.mp4</code>!
+            To play your real video here, upload a clip under 25 MB to GitHub named <code id="expected-video-filename" class="px-2 py-0.5 bg-white/10 rounded text-cyan-300">fumigation.mp4</code>!
           </p>
         </div>
       </div>
@@ -972,7 +971,7 @@
       const name = document.getElementById('full-name').value.trim();
       const phone = document.getElementById('phone').value.trim();
       const location = document.getElementById('state-location').value.trim();
-      const email = document.getElementById('email').value.trim() || 'Not provided';
+      const rawEmail = document.getElementById('email').value.trim();
       const service = selectedServiceInput.value;
       const clientType = document.getElementById('client-type').value;
       const frequency = document.getElementById('frequency').value;
@@ -982,7 +981,7 @@
         showStatus('Please fill in your Full Name, Phone Number, and State/Area first.', 'error');
         return null;
       }
-      return { name, phone, location, email, service, clientType, frequency, details };
+      return { name, phone, location, rawEmail, email: rawEmail || 'Not provided', service, clientType, frequency, details };
     }
 
     function showStatus(message, type) {
@@ -1009,34 +1008,46 @@
       showStatus('Opening WhatsApp with your quote details ready!', 'success');
     }
 
-    const RECEIVER_EMAIL = 'info.bubbluxe@gmail.com';
+    // Web3Forms Access Key for info.bubbluxe@gmail.com
+    const WEB3FORMS_KEY = '558767bc-4637-4f77-94d0-85275f201129';
+
     document.getElementById('quote-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const data = getQuoteFormData();
       if (!data) return;
 
-      if (window.location.protocol === 'file:') {
-        showStatus('Preview mode on your laptop: Email sending activates automatically as soon as we upload to Netlify! (The WhatsApp button works right now).', 'error');
-        return;
-      }
-
       const btn = document.getElementById('email-submit-btn');
       btn.disabled = true;
       btn.textContent = 'Sending Quote...';
 
+      const payload = {
+        access_key: WEB3FORMS_KEY,
+        subject: `New Bubbluxe Quote — ${data.service} (${data.location})`,
+        from_name: 'Bubbluxe Limited Website',
+        Service: data.service,
+        Space_Type: data.clientType,
+        Frequency: data.frequency,
+        Location: data.location,
+        Name: data.name,
+        Phone: data.phone,
+        Client_Email: data.email,
+        Details: data.details
+      };
+      if (data.rawEmail) payload.replyto = data.rawEmail;
+
       try {
-        const res = await fetch(`https://formsubmit.co/ajax/${RECEIVER_EMAIL}`, {
+        const res = await fetch('https://api.web3forms.com/submit', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-          body: JSON.stringify({
-            _subject: `New Bubbluxe Quote — ${data.service} (${data.location})`,
-            ...data
-          })
+          body: JSON.stringify(payload)
         });
-        if (res.ok) {
-          showStatus('Thank you! Your quote request has been sent to info.bubbluxe@gmail.com.', 'success');
+        const result = await res.json();
+        if (res.ok && result.success) {
+          showStatus('Thank you! Your quote request has been sent straight to info.bubbluxe@gmail.com.', 'success');
           e.target.reset();
-        } else { throw new Error('Error'); }
+        } else {
+          throw new Error(result.message || 'Submission failed');
+        }
       } catch {
         showStatus('Could not send via email right now. Please click the green WhatsApp button!', 'error');
       } finally {
